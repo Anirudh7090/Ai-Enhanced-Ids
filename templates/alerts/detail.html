@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Alert #{{ alert.id }} · {{ app_name }}{% endblock %}
+{% block page_title %}Alert #{{ alert.id }}{% endblock %}
+{% block page_sub %}{{ attack_label(alert.attack_type) }} from {{ alert.src_ip }}{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('alerts.list_alerts') }}" class="btn-ids btn-ghost-ids btn-sm-ids"><i class="bi bi-arrow-left"></i> Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-3">
+  <div>
+    {# --- Summary panel --- #}
+    <div class="panel mb-block">
+      <div class="panel-head">
+        <h2><i class="bi bi-info-circle"></i> Alert Summary</h2>
+        <div style="display:flex; gap:8px;">
+          <span class="badge-pill {{ severity_class(alert.severity) }}">{{ alert.severity }}</span>
+          <span class="badge-pill {{ status_class(alert.status) }}">{{ alert.status }}</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="meta-grid">
+          <div class="m"><label>Attack Type</label><div class="v">{{ attack_label(alert.attack_type) }}</div></div>
+          <div class="m"><label>Confidence</label><div class="v" style="color:var(--blue);">{{ alert.confidence_score|pct }}</div></div>
+          <div class="m"><label>Model Used</label><div class="v">{{ alert.model_used }}</div></div>
+          <div class="m"><label>Detected At</label><div class="v">{{ alert.timestamp|datetimeformat('%Y-%m-%d %H:%M:%S') }}</div></div>
+          <div class="m"><label>Source IP</label><div class="v" style="color:var(--blue);">{{ alert.src_ip }}</div></div>
+          <div class="m"><label>Destination IP</label><div class="v">{{ alert.dst_ip or '—' }}</div></div>
+        </div>
+
+        <div style="margin-top:20px; padding:16px; border-radius:12px; background:rgba(0,212,255,0.05); border:1px solid rgba(0,212,255,0.2);">
+          <label style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">Recommended Response</label>
+          <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
+            <i class="bi bi-shield-fill-exclamation" style="color:var(--blue); font-size:1.3rem;"></i>
+            <span style="font-size:1.1rem; font-weight:600;">{{ alert.response_action }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {# --- Prediction breakdown --- #}
+    {% if probs_sorted %}
+    <div class="panel mb-block">
+      <div class="panel-head"><h2><i class="bi bi-bar-chart-steps"></i> Prediction Breakdown</h2></div>
+      <div class="panel-body">
+        {% for cls, p in probs_sorted %}
+        <div class="prob-row">
+          <span class="pname">{{ cls }}</span>
+          <div class="conf-bar"><div class="conf-fill"
+               style="width:{{ (p*100)|round(1) }}%; background:{{ '#ff4444' if cls != 'normal' else '#00ff88' }};"></div></div>
+          <span class="pval">{{ (p*100)|round(1) }}%</span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {# --- Engineered features --- #}
+    <div class="panel">
+      <div class="panel-head"><h2><i class="bi bi-list-columns"></i> Engineered Features</h2></div>
+      <div class="panel-body">
+        <div class="meta-grid">
+          {% for key, value in alert.features.items() %}
+            {% if key != 'probabilities' %}
+            <div class="m"><label>{{ key.replace('_', ' ') }}</label><div class="v">{{ value }}</div></div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# --- Side column: actions + related --- #}
+  <div>
+    <div class="panel mb-block">
+      <div class="panel-head"><h2><i class="bi bi-check2-square"></i> Triage</h2></div>
+      <div class="panel-body">
+        <p class="t-muted" style="font-size:0.85rem; margin-top:0;">Update the status of this alert.</p>
+        <form method="post" action="{{ url_for('alerts.update_status', alert_id=alert.id) }}" style="margin-bottom:10px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="status" value="Resolved" />
+          <button type="submit" class="btn-ids btn-green-ids btn-block-ids"><i class="bi bi-check-circle"></i> Mark Resolved</button>
+        </form>
+        <form method="post" action="{{ url_for('alerts.update_status', alert_id=alert.id) }}" style="margin-bottom:10px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="status" value="False Positive" />
+          <button type="submit" class="btn-ids btn-danger-ids btn-block-ids"><i class="bi bi-x-octagon"></i> False Positive</button>
+        </form>
+        <form method="post" action="{{ url_for('alerts.update_status', alert_id=alert.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="hidden" name="status" value="Open" />
+          <button type="submit" class="btn-ids btn-ghost-ids btn-block-ids"><i class="bi bi-arrow-counterclockwise"></i> Re-open</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2><i class="bi bi-diagram-2"></i> Same Source</h2></div>
+      <div class="panel-body" style="padding:0;">
+        {% if related %}
+        <table class="ids">
+          <tbody>
+            {% for r in related %}
+            <tr onclick="window.location='{{ url_for('alerts.detail', alert_id=r.id) }}'" style="cursor:pointer;">
+              <td>
+                <div style="font-weight:600;">{{ attack_label(r.attack_type) }}</div>
+                <div class="t-muted mono" style="font-size:0.75rem;">{{ r.timestamp|datetimeformat }}</div>
+              </td>
+              <td style="text-align:right;"><span class="badge-pill {{ severity_class(r.severity) }}">{{ r.severity }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div class="empty" style="padding:30px 20px;"><i class="bi bi-check-circle"></i>No other alerts from this IP.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ code }} · {{ app_name }}{% endblock %}
+
+{% block auth_content %}
+<div class="err-wrap">
+  <div>
+    <div class="err-code">{{ code }}</div>
+    <h2 style="margin-bottom:8px;">{{ title }}</h2>
+    <p class="t-muted" style="margin-bottom:22px;">{{ message }}</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn-ids btn-primary-ids">
+      <i class="bi bi-house-fill"></i> Back to dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="err-wrap">
+  <div>
+    <div class="err-code">{{ code }}</div>
+    <h2 style="margin-bottom:8px;">{{ title }}</h2>
+    <p class="t-muted" style="margin-bottom:22px;">{{ message }}</p>
+    <a href="{{ url_for('dashboard.index') }}" class="btn-ids btn-primary-ids">
+      <i class="bi bi-house-fill"></i> Back to dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}

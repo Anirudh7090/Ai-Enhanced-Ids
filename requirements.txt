@@ -1,0 +1,33 @@
+# ── AI-IDS dependencies ──────────────────────────────────────────────
+# Tested with Python 3.11–3.12. If a pin is unavailable on your platform,
+# loosening it to the nearest compatible release is usually safe.
+
+# Web framework
+Flask==3.1.3
+Werkzeug==3.1.7
+Flask-SQLAlchemy==3.1.1
+Flask-Login==0.6.3
+Flask-WTF==1.3.0
+Flask-Cors==6.0.5
+Flask-JWT-Extended==4.7.4
+PyJWT==2.13.0
+
+# Auth / security
+bcrypt==5.0.0
+
+# Database ORM
+SQLAlchemy==2.0.51
+
+# Machine learning
+scikit-learn==1.8.0
+pandas==3.0.2
+numpy==2.4.4
+joblib==1.5.3
+
+# Visualisation helpers (optional; listed in the project stack)
+matplotlib==3.10.8
+seaborn==0.13.2
+
+# Config + production server
+python-dotenv==1.2.2
+gunicorn==26.0.0

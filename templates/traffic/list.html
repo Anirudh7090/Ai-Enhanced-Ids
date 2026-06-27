@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Traffic Logs · {{ app_name }}{% endblock %}
+{% block page_title %}Traffic Logs{% endblock %}
+{% block page_sub %}Every analyzed network flow{% endblock %}
+
+{% block topbar_actions %}
+  <a href="{{ url_for('traffic.export_csv', q=filters.q, protocol=filters.protocol) }}" class="btn-ids btn-green-ids btn-sm-ids">
+    <i class="bi bi-download"></i> Export CSV
+  </a>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <form method="get" action="{{ url_for('traffic.list_traffic') }}" class="filter-bar">
+    <div class="fld" style="flex:1; min-width:220px;">
+      <label>Search</label>
+      <input class="ids-input" type="text" name="q" value="{{ filters.q }}"
+             placeholder="IP, service, or protocol…" />
+    </div>
+    <div class="fld">
+      <label>Protocol</label>
+      <select class="ids-select" name="protocol" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for p in protocols %}
+          <option value="{{ p }}" {{ 'selected' if filters.protocol == p }}>{{ p }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-ids btn-primary-ids"><i class="bi bi-search"></i> Search</button>
+    <a href="{{ url_for('traffic.list_traffic') }}" class="btn-ids btn-ghost-ids">Clear</a>
+  </form>
+
+  <div class="table-wrap">
+    <table class="ids">
+      <thead>
+        <tr>
+          <th>Time</th><th>Source IP</th><th>Dest IP</th><th>Protocol</th><th>Service</th>
+          <th>Duration</th><th>Src Bytes</th><th>Dst Bytes</th><th>Prediction</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in logs %}
+        <tr>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ t.timestamp|datetimeformat }}</td>
+          <td><span class="ip">{{ t.src_ip }}</span></td>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ t.dst_ip or '—' }}</td>
+          <td><span class="tag">{{ t.protocol }}</span></td>
+          <td class="mono" style="font-size:0.82rem;">{{ t.service }}</td>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ t.duration }}</td>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ t.src_bytes }}</td>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ t.dst_bytes }}</td>
+          <td>
+            {% if t.predicted_label and t.predicted_label != 'normal' %}
+              <span class="badge-pill sev-high">{{ attack_label(t.predicted_label) }}</span>
+            {% else %}
+              <span class="badge-pill sev-low">normal</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9"><div class="empty"><i class="bi bi-search"></i>No traffic logs found.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination.pages > 1 %}
+  <div class="pager">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('traffic.list_traffic', page=pagination.prev_num, q=filters.q, protocol=filters.protocol) }}"><i class="bi bi-chevron-left"></i></a>
+    {% else %}<span class="disabled"><i class="bi bi-chevron-left"></i></span>{% endif %}
+
+    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}
+        {% if p == pagination.page %}
+          <span class="cur">{{ p }}</span>
+        {% else %}
+          <a href="{{ url_for('traffic.list_traffic', page=p, q=filters.q, protocol=filters.protocol) }}">{{ p }}</a>
+        {% endif %}
+      {% else %}<span class="disabled">…</span>{% endif %}
+    {% endfor %}
+
+    {% if pagination.has_next %}
+      <a href="{{ url_for('traffic.list_traffic', page=pagination.next_num, q=filters.q, protocol=filters.protocol) }}"><i class="bi bi-chevron-right"></i></a>
+    {% else %}<span class="disabled"><i class="bi bi-chevron-right"></i></span>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

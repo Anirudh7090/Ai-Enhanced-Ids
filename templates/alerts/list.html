@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Alerts · {{ app_name }}{% endblock %}
+{% block page_title %}Intrusion Alerts{% endblock %}
+{% block page_sub %}Triage and investigate detected threats{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <form method="get" action="{{ url_for('alerts.list_alerts') }}" class="filter-bar">
+    <div class="fld">
+      <label>Attack type</label>
+      <select class="ids-select" name="attack_type" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for c in attack_classes %}
+          <option value="{{ c }}" {{ 'selected' if filters.attack_type == c }}>{{ attack_label(c) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label>Severity</label>
+      <select class="ids-select" name="severity" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for s in severities %}
+          <option value="{{ s }}" {{ 'selected' if filters.severity == s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label>Status</label>
+      <select class="ids-select" name="status" onchange="this.form.submit()">
+        <option value="">All</option>
+        {% for s in statuses %}
+          <option value="{{ s }}" {{ 'selected' if filters.status == s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fld">
+      <label>From</label>
+      <input class="ids-input" type="date" name="from" value="{{ filters['from'] }}" />
+    </div>
+    <div class="fld">
+      <label>To</label>
+      <input class="ids-input" type="date" name="to" value="{{ filters['to'] }}" />
+    </div>
+    <button type="submit" class="btn-ids btn-primary-ids"><i class="bi bi-funnel"></i> Filter</button>
+    <a href="{{ url_for('alerts.list_alerts') }}" class="btn-ids btn-ghost-ids">Clear</a>
+  </form>
+
+  <div class="table-wrap">
+    <table class="ids">
+      <thead>
+        <tr>
+          <th>Time</th><th>Source IP</th><th>Dest IP</th><th>Attack</th>
+          <th>Severity</th><th>Status</th><th>Model</th><th>Confidence</th><th>Response</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in alerts %}
+        <tr onclick="window.location='{{ url_for('alerts.detail', alert_id=a.id) }}'" style="cursor:pointer;">
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ a.timestamp|datetimeformat }}</td>
+          <td><span class="ip">{{ a.src_ip }}</span></td>
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ a.dst_ip or '—' }}</td>
+          <td><span class="tag">{{ attack_label(a.attack_type) }}</span></td>
+          <td><span class="badge-pill {{ severity_class(a.severity) }}">{{ a.severity }}</span></td>
+          <td><span class="badge-pill {{ status_class(a.status) }}">{{ a.status }}</span></td>
+          <td class="t-muted mono" style="font-size:0.8rem;">{{ a.model_used }}</td>
+          <td class="mono" style="color:var(--blue);">{{ a.confidence_score|pct }}</td>
+          <td class="t-muted" style="font-size:0.82rem;">{{ a.response_action }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9"><div class="empty"><i class="bi bi-search"></i>No alerts match these filters.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination.pages > 1 %}
+  <div class="pager">
+    {% if pagination.has_prev %}
+      <a href="{{ url_for('alerts.list_alerts', page=pagination.prev_num, attack_type=filters.attack_type, severity=filters.severity, status=filters.status, **{'from': filters['from'], 'to': filters['to']}) }}"><i class="bi bi-chevron-left"></i></a>
+    {% else %}<span class="disabled"><i class="bi bi-chevron-left"></i></span>{% endif %}
+
+    {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+      {% if p %}
+        {% if p == pagination.page %}
+          <span class="cur">{{ p }}</span>
+        {% else %}
+          <a href="{{ url_for('alerts.list_alerts', page=p, attack_type=filters.attack_type, severity=filters.severity, status=filters.status, **{'from': filters['from'], 'to': filters['to']}) }}">{{ p }}</a>
+        {% endif %}
+      {% else %}<span class="disabled">…</span>{% endif %}
+    {% endfor %}
+
+    {% if pagination.has_next %}
+      <a href="{{ url_for('alerts.list_alerts', page=pagination.next_num, attack_type=filters.attack_type, severity=filters.severity, status=filters.status, **{'from': filters['from'], 'to': filters['to']}) }}"><i class="bi bi-chevron-right"></i></a>
+    {% else %}<span class="disabled"><i class="bi bi-chevron-right"></i></span>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

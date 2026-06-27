@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
+{% block page_title %}Security Dashboard{% endblock %}
+{% block page_sub %}Real-time intrusion analytics &amp; live threat classification{% endblock %}
+
+{% block topbar_actions %}
+  {% if models_ready %}
+    <span class="badge-pill status-resolved"><i class="bi bi-cpu"></i>&nbsp;Models online</span>
+  {% else %}
+    <span class="badge-pill sev-critical"><i class="bi bi-cpu"></i>&nbsp;Models offline</span>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+
+{# ---------- Live prediction verdict ---------- #}
+{% if prediction %}
+  {% set r = prediction.result %}
+  {% if prediction.is_attack %}
+  <div class="verdict verdict-attack">
+    <div class="v-icon"><i class="bi bi-exclamation-octagon-fill"></i></div>
+    <div class="v-text" style="flex:1;">
+      <h3>🚨 INTRUSION DETECTED — {{ attack_label(r.predicted_label) }}</h3>
+      <p>Classified by {{ r.model }} with {{ r.confidence|pct }} confidence.
+         {% if prediction.alert_id %}Alert <a href="{{ url_for('alerts.detail', alert_id=prediction.alert_id) }}">#{{ prediction.alert_id }}</a> was raised.{% endif %}</p>
+    </div>
+  </div>
+  {% else %}
+  <div class="verdict verdict-normal">
+    <div class="v-icon"><i class="bi bi-shield-check"></i></div>
+    <div class="v-text" style="flex:1;">
+      <h3>✅ NORMAL TRAFFIC</h3>
+      <p>No intrusion detected. Classified by {{ r.model }} with {{ r.confidence|pct }} confidence.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="panel mb-block">
+    <div class="panel-head"><h2><i class="bi bi-bar-chart-steps"></i> Classification breakdown</h2>
+      <span class="tag">model: {{ r.model }}</span></div>
+    <div class="panel-body">
+      {% for cls, p in r.probabilities.items()|sort(attribute='1', reverse=true) %}
+      <div class="prob-row">
+        <span class="pname">{{ cls }}</span>
+        <div class="conf-bar"><div class="conf-fill"
+             style="width:{{ (p*100)|round(1) }}%; background:{{ '#ff4444' if cls != 'normal' else '#00ff88' }};"></div></div>
+        <span class="pval">{{ (p*100)|round(1) }}%</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+{% endif %}
+
+{# ---------- Stat cards ---------- #}
+<div class="stat-row">
+  <div class="stat-card stat-blue">
+    <div class="stat-top">
+      <span class="stat-label">Traffic Analyzed</span>
+      <span class="stat-icon"><i class="bi bi-hdd-network"></i></span>
+    </div>
+    <div class="stat-value" data-counter="{{ stats.total_traffic }}">0</div>
+    <div class="stat-foot">network flows processed</div>
+  </div>
+  <div class="stat-card stat-red">
+    <div class="stat-top">
+      <span class="stat-label">Total Alerts</span>
+      <span class="stat-icon"><i class="bi bi-exclamation-triangle"></i></span>
+    </div>
+    <div class="stat-value" data-counter="{{ stats.total_alerts }}">0</div>
+    <div class="stat-foot">intrusions detected</div>
+  </div>
+  <div class="stat-card stat-orange">
+    <div class="stat-top">
+      <span class="stat-label">Open Alerts</span>
+      <span class="stat-icon"><i class="bi bi-bell"></i></span>
+    </div>
+    <div class="stat-value" data-counter="{{ stats.open_alerts }}">0</div>
+    <div class="stat-foot">awaiting triage</div>
+  </div>
+  <div class="stat-card stat-green">
+    <div class="stat-top">
+      <span class="stat-label">Detection Rate</span>
+      <span class="stat-icon"><i class="bi bi-graph-up-arrow"></i></span>
+    </div>
+    <div class="stat-value" data-counter="{{ stats.detection_rate }}" data-suffix="%" data-decimals="1">0</div>
+    <div class="stat-foot">of analyzed traffic</div>
+  </div>
+</div>
+
+{# ---------- Charts ---------- #}
+<div class="grid grid-charts mb-block">
+  <div class="panel">
+    <div class="panel-head"><h2><i class="bi bi-pie-chart"></i> Attack Distribution</h2></div>
+    <div class="panel-body"><div class="chart-box"><canvas id="attackChart"></canvas></div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2><i class="bi bi-activity"></i> Alerts (last 7 days)</h2></div>
+    <div class="panel-body"><div class="chart-box"><canvas id="trendChart"></canvas></div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><h2><i class="bi bi-diagram-3"></i> Protocol Breakdown</h2></div>
+    <div class="panel-body"><div class="chart-box"><canvas id="protoChart"></canvas></div></div>
+  </div>
+</div>
+
+{# ---------- Prediction + model comparison ---------- #}
+<div class="grid grid-3 mb-block">
+  <div class="panel">
+    <div class="panel-head">
+      <h2><i class="bi bi-cpu"></i> Live Prediction</h2>
+      <span class="tag">enter a flow or upload CSV</span>
+    </div>
+    <div class="panel-body">
+      {% if not models_ready %}
+        <div class="empty"><i class="bi bi-robot"></i>Models aren't trained yet. Run <code>python seed.py</code> first.</div>
+      {% else %}
+      <form method="post" action="{{ url_for('dashboard.predict') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="form-grid">
+          {% for feat in numeric_features %}
+          <div class="fld">
+            <label for="{{ feat }}">{{ feat.replace('_', ' ') }}</label>
+            <input class="ids-input" type="number" step="any" min="0"
+                   id="{{ feat }}" name="{{ feat }}" value="{{ example[feat] }}" />
+          </div>
+          {% endfor %}
+          <div class="fld">
+            <label for="protocol_type">protocol type</label>
+            <select class="ids-select" id="protocol_type" name="protocol_type">
+              {% for p in protocols %}<option value="{{ p }}" {{ 'selected' if example.protocol_type == p }}>{{ p }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="fld">
+            <label for="service">service</label>
+            <select class="ids-select" id="service" name="service">
+              {% for s in services %}<option value="{{ s }}" {{ 'selected' if example.service == s }}>{{ s }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="fld">
+            <label for="flag">flag</label>
+            <select class="ids-select" id="flag" name="flag">
+              {% for f in flags %}<option value="{{ f }}" {{ 'selected' if example.flag == f }}>{{ f }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="fld">
+            <label for="model">model</label>
+            <select class="ids-select" id="model" name="model">
+              <option value="random_forest">Random Forest</option>
+              <option value="decision_tree">Decision Tree</option>
+              <option value="knn">KNN</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+          <button type="submit" class="btn-ids btn-primary-ids"><i class="bi bi-radar"></i> Analyze flow</button>
+          <button type="button" class="btn-ids btn-ghost-ids" id="loadAttackSample"><i class="bi bi-bug"></i> Load attack sample</button>
+        </div>
+      </form>
+
+      <hr style="border-color:var(--border); margin:22px 0;" />
+
+      <form method="post" action="{{ url_for('dashboard.predict_csv') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="fld" style="margin-bottom:12px;">
+          <span style="font-size:0.86rem; color:var(--ink-2); font-weight:600;"><i class="bi bi-filetype-csv"></i> Batch analyze a CSV of traffic records</span>
+        </label>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <input class="ids-input" type="file" name="file" accept=".csv" style="flex:1; min-width:200px;" />
+          <select class="ids-select" name="model" style="width:auto;">
+            <option value="random_forest">Random Forest</option>
+            <option value="decision_tree">Decision Tree</option>
+            <option value="knn">KNN</option>
+          </select>
+          <button type="submit" class="btn-ids btn-green-ids"><i class="bi bi-upload"></i> Upload &amp; analyze</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2><i class="bi bi-trophy"></i> Model Comparison</h2></div>
+    <div class="panel-body">
+      {% if metrics and metrics.models %}
+      <div class="model-cmp">
+        {% for name, m in metrics.models.items() %}
+        <div class="mc-row">
+          <div class="mc-top">
+            <span class="mc-name">{{ name }}{% if name == metrics.best_model %}<span class="best">★ BEST</span>{% endif %}</span>
+            <span class="mc-val">{{ m.accuracy|pct }}</span>
+          </div>
+          <div class="mc-track"><div class="mc-fill" style="width:{{ (m.accuracy*100)|round(1) }}%;"></div></div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="meta-grid" style="margin-top:20px;">
+        <div class="m"><label>Best F1 (macro)</label><div class="v">{{ metrics.models[metrics.best_model].f1_macro|pct }}</div></div>
+        <div class="m"><label>Precision</label><div class="v">{{ metrics.models[metrics.best_model].precision_macro|pct }}</div></div>
+        <div class="m"><label>Recall</label><div class="v">{{ metrics.models[metrics.best_model].recall_macro|pct }}</div></div>
+        <div class="m"><label>Trained on</label><div class="v">{{ "{:,}".format(metrics.trained_on) }}</div></div>
+      </div>
+      {% if metrics.feature_importance %}
+      <div style="margin-top:20px;">
+        <label style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted);">Top features (Random Forest)</label>
+        <div style="margin-top:10px;">
+        {% for f in metrics.feature_importance[:5] %}
+          <div class="mc-row" style="margin-bottom:8px;">
+            <div class="mc-top"><span style="font-family:var(--mono); font-size:0.8rem;">{{ f.feature }}</span>
+              <span class="mc-val">{{ (f.importance*100)|round(1) }}%</span></div>
+            <div class="mc-track"><div class="mc-fill" style="width:{{ (f.importance / metrics.feature_importance[0].importance * 100)|round(1) }}%;"></div></div>
+          </div>
+        {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% else %}
+        <div class="empty"><i class="bi bi-graph-up"></i>No metrics yet. Run <code>python seed.py</code>.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{# ---------- Recent alerts ---------- #}
+<div class="panel">
+  <div class="panel-head">
+    <h2><i class="bi bi-clock-history"></i> Recent Alerts</h2>
+    <a href="{{ url_for('alerts.list_alerts') }}" class="btn-ids btn-ghost-ids btn-sm-ids">View all <i class="bi bi-arrow-right"></i></a>
+  </div>
+  <div class="table-wrap">
+    <table class="ids">
+      <thead>
+        <tr><th>Time</th><th>Source IP</th><th>Attack</th><th>Severity</th><th>Status</th><th>Model</th><th>Confidence</th></tr>
+      </thead>
+      <tbody>
+        {% for a in recent %}
+        <tr onclick="window.location='{{ url_for('alerts.detail', alert_id=a.id) }}'" style="cursor:pointer;">
+          <td class="t-muted mono" style="font-size:0.82rem;">{{ a.timestamp|datetimeformat }}</td>
+          <td><span class="ip">{{ a.src_ip }}</span></td>
+          <td><span class="tag">{{ attack_label(a.attack_type) }}</span></td>
+          <td><span class="badge-pill {{ severity_class(a.severity) }}">{{ a.severity }}</span></td>
+          <td><span class="badge-pill {{ status_class(a.status) }}">{{ a.status }}</span></td>
+          <td class="t-muted mono" style="font-size:0.8rem;">{{ a.model_used }}</td>
+          <td class="mono" style="color:var(--blue);">{{ a.confidence_score|pct }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7"><div class="empty"><i class="bi bi-shield-check"></i>No alerts yet.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="chartData">{{ charts|tojson }}</script>
+<script>window.IDS_initDashboardCharts && window.IDS_initDashboardCharts();</script>
+{% endblock %}
